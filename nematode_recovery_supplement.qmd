@@ -82,3 +82,19 @@ read_csv("outputs/tables/colonizer_model_comparison.csv", show_col_types = FALSE
   transmute(Model = model, Parameters = n_parameters, AIC = AIC, `Difference from best` = delta_AIC) |>
   kable(digits = 1, caption = "Table S3. AIC for the beta-binomial colonizer models fitted to the same 18 counts. Dose-response models use a predictor standardized within year. The last row is the plain binomial version of the PC1 model.")
 ```
+
+![Figure S3. Mean Bray-Curtis dissimilarity among the three NI stations expected from sampling noise alone (histograms, 5,000 simulations) and observed (dashed lines). Scenario A: each year uses its own pooled control community and sample sizes. Scenario B: both years share one community, so only sample size differs.](outputs/figures/control_sampling_simulation.png)
+
+```{r sim-table}
+#| tbl-colwidths: [50, 10, 12, 14, 14]
+read_csv("outputs/tables/control_sampling_simulation.csv", show_col_types = FALSE) |>
+  transmute(
+    Quantity = quantity,
+    Year = ifelse(is.na(year), "", as.character(year)),
+    Mean = mean,
+    `95% range` = ifelse(is.na(lower), "-", sprintf("(%.3f, %.3f)", lower, upper)),
+    `Simulated drops at least as large as observed` = ifelse(is.na(p_sim_drop_ge_observed), "-", sprintf("%.3f", p_sim_drop_ge_observed))
+  ) |>
+  kable(digits = 3, caption = "Table S4. Observed and simulated background dissimilarity among the NI stations, the drop between years, the same simulation with the reconstructed 2010 sample sizes halved and doubled (scenario A), and the number of genera in the pooled NI community.")
+```
+

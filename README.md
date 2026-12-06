@@ -54,8 +54,9 @@ Open `Group Project.Rproj` and run these from the project folder, in order.
 | `06_genus_by_year.R` | Genus level, each year alone: Bray-Curtis, environmental PCA, PCoA with envfit, per-year PERMANOVA, pooled year test | `genus_nmds_by_year.png`, `env_pca_by_year.png`, `genus_pcoa_env.png` |
 | `07_genus_distance_by_year.R` | Genus level gap to the controls within each year, mixed models per year and pooled | `genus_gap_by_year.png`, gap model tables |
 | `08_colonizer_dose_response.R` | Colonizer dose-response model on environmental PC1 (and log TPH), AIC comparison with the impact class model, glmmTMB check | `colonizer_dose_response.png`, `colonizer_dose_profiles.png` |
+| `09_control_sampling_simulation.R` | Multinomial simulation: could sampling noise alone explain the drop in dissimilarity among the unimpacted stations? | `control_sampling_simulation.png` |
 
-The paper reports scripts 04 to 08 (script 05 gives the impact class colonizer model used for comparison). Scripts 02 and 03 are the first, family level version of the pooled analysis and are kept as a sensitivity check. Each script has a header describing its question, inputs, outputs, and design choices.
+The paper reports scripts 04 to 09 (script 05 gives the impact class colonizer model used for comparison). Scripts 02 and 03 are the first, family level version of the pooled analysis and are kept as a sensitivity check. Each script has a header describing its question, inputs, outputs, and design choices.
 
 ## Documents
 

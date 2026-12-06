@@ -167,7 +167,7 @@ The hydrocarbon variables load together on one PCA axis, so they act as a single
 - MI stations were closer to the controls than HI stations in both years (H2)
 
 ::: notes
-The key point is that impacted stations did not move: their distance to the controls barely changed. The gap grew because the controls became more similar to each other, which could be a real change or a sampling difference between the years (91 genera in 2010, 71 in 2011, about 100 animals per sample). We did not test that. So we say there is no evidence of moving closer, and we do not claim they moved away. A mixed model within each year, with station as a random effect and the two layers as repeated measures, then one model for both years. Six impacted stations, and every distance uses the same three controls, so the intervals are probably too narrow.
+The key point is that impacted stations did not move: their distance to the controls barely changed. The gap grew because the controls became more similar to each other, which could be a real change or a sampling difference between the years (91 genera in 2010, 71 in 2011, about 100 animals per sample). A simulation from a pooled control community suggests sampling alone could explain about half of the drop, and possibly all of it if the reconstructed 2010 sample sizes are too large. So we say there is no evidence of moving closer, and we do not claim they moved away. A mixed model within each year, with station as a random effect and the two layers as repeated measures, then one model for both years. Six impacted stations, and every distance uses the same three controls, so the intervals are probably too narrow.
 :::
 
 ## What kind of nematode differs? Colonizers
