@@ -26,6 +26,8 @@ outputs/figures/*
 /nematode_recovery_supplement.docx
 /nematode_recovery_slides.html
 /nematode_recovery_*.pdf
+*.pptx
+/nematodecommunity*.pdf
 /Draft Nematode project.docx
 
 # Course material that stays local

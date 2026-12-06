@@ -39,6 +39,8 @@ est     <- read_csv("outputs/tables/colonizer_model_estimates.csv", show_col_typ
 fitted  <- read_csv("outputs/tables/colonizer_model_fitted.csv", show_col_types = FALSE)
 mfit    <- read_csv("outputs/tables/colonizer_model_fit.csv", show_col_types = FALSE)
 dose    <- read_csv("outputs/tables/colonizer_dose_response_estimates.csv", show_col_types = FALSE)
+gsamp   <- read_csv("outputs/tables/genus_gap_samples.csv", show_col_types = FALSE) |> filter(transform == "sqrt")
+distp   <- read_csv("outputs/tables/genus_distance_model_pooled.csv", show_col_types = FALSE) |> filter(transform == "sqrt")
 cmp     <- read_csv("outputs/tables/colonizer_model_comparison.csv", show_col_types = FALSE)
 cp_st   <- read_csv("outputs/tables/cp_composition_stations.csv", show_col_types = FALSE) |>
   summarise(m = mean(pct), .by = c(year, impact, cp))
@@ -53,6 +55,8 @@ fp  <- function(g, y) 100 * fitted$p[fitted$impact == g & fitted$year == y]
 fmt_p <- function(p) ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p))
 dp  <- function(prm, m = "PC1 (dose-response)") dose[dose$model == m & dose$parameter == prm, ]
 aic <- function(m) cmp$AIC[cmp$model == m]
+dd  <- function(y, g) sprintf("%.2f", mean(gsamp$distance[gsamp$year == y & gsamp$impact == g]))
+bgy <- function(y) sprintf("%.2f", mean(gsamp$background[gsamp$year == y]))
 ```
 
 ## Why nematodes?
@@ -155,15 +159,15 @@ The hydrocarbon variables load together on one PCA axis, so they act as a single
 
 ## Distance to the controls
 
-![](outputs/figures/genus_gap_by_year.png){fig-align="center" height="360"}
+![](outputs/figures/genus_distance_by_year.png){fig-align="center" height="270"}
 
-- Gap = average dissimilarity to the three controls minus how different the controls are from each other (zero = as close as controls are to each other)
-- Every impacted station had a larger gap in 2011; HI gap grew about `r sprintf("%.2f", gpool("year0")$estimate)` per year (95% interval `r sprintf("%.2f", gpool("year0")$lower)` to `r sprintf("%.2f", gpool("year0")$upper)`)
-- With untransformed data the estimate is `r sprintf("%.2f", gpool("year0", "raw")$estimate)` and the interval includes zero
-- MI stations had a smaller gap than HI stations in both years (H2), and changed by a similar amount
+- Distance = average dissimilarity to the three controls (dashed: how different the controls are from each other)
+- HI distance was essentially unchanged (`r dd(2010, "HI")` to `r dd(2011, "HI")`; change per year `r sprintf("%.2f", distp$estimate[distp$term == "year0"])`, 95% interval `r sprintf("%.2f", distp$lower[distp$term == "year0"])` to `r sprintf("%.2f", distp$upper[distp$term == "year0"])`)
+- The controls became more alike (`r bgy(2010)` to `r bgy(2011)`), so the gap (distance minus the dashed line) grew: no convergence, and no clear divergence
+- MI stations were closer to the controls than HI stations in both years (H2)
 
 ::: notes
-A mixed model within each year, with station as a random effect and the two layers as repeated measures, then one model for both years. Report the number carefully: the direction is the same in both versions and none points toward recovery, but the size of the increase depends on the transformation. So we say we found no evidence of moving closer. Twelve observations per year, six stations.
+The key point is that impacted stations did not move: their distance to the controls barely changed. The gap grew because the controls became more similar to each other, which could be a real change or a sampling difference between the years (91 genera in 2010, 71 in 2011, about 100 animals per sample). We did not test that. So we say there is no evidence of moving closer, and we do not claim they moved away. A mixed model within each year, with station as a random effect and the two layers as repeated measures, then one model for both years. Six impacted stations, and every distance uses the same three controls, so the intervals are probably too narrow.
 :::
 
 ## What kind of nematode differs? Colonizers
@@ -251,7 +255,7 @@ The slope steepened because the least contaminated stations lost colonizers whil
 - **Supported:** impacted and unimpacted stations hosted different communities in both years, with more colonizers where contamination was higher
 - **Not supported:** recovery by 2011; but one year is a short time, so this does not show recovery is absent
 - **Limits:**
-  - The controls shifted as much as the impacted stations, which could be a real regional change or a difference in sampling or identification between years
+  - The controls became more alike between years, which could be a real change or a difference in sampling or identification between years
   - Three stations per group, no pre spill baseline, and impact is partly tangled with location
   - 2010 sample sizes are reconstructed
 

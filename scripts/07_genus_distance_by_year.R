@@ -28,8 +28,10 @@
 #   outputs/tables/genus_gap_stations.csv       gap per station and year (layers averaged)
 #   outputs/tables/genus_gap_change.csv         change in gap 2010 to 2011 per station
 #   outputs/tables/genus_gap_models_by_year.csv per-year mixed model estimates
-#   outputs/tables/genus_gap_model_pooled.csv   pooled model, change per year
+#   outputs/tables/genus_gap_model_pooled.csv   pooled model, change in gap per year
+#   outputs/tables/genus_distance_model_pooled.csv  same model on the raw distance to the controls
 #   outputs/figures/genus_gap_by_year.png
+#   outputs/figures/genus_distance_by_year.png   distance with NI background, and the gap
 
 library(dplyr)
 library(tidyr)
@@ -114,9 +116,9 @@ write_csv(by_year, "outputs/tables/genus_gap_models_by_year.csv")
 # ---- 3. Pooled model: change per year --------------------------------------
 # year0 = 0 for 2010, 1 for 2011, so the year0 coefficient is the change in gap per
 # year; impact:year0 asks whether HI and MI changed differently. Station is random.
-fit_pooled <- function(transform) {
-  d <- samples |> filter(transform == !!transform) |> mutate(year0 = year - 2010)
-  m <- lme(gap ~ impact * year0 + layer, random = ~ 1 | station, data = d, method = "REML")
+fit_pooled <- function(transform, response = "gap") {
+  d <- samples |> filter(transform == !!transform) |> mutate(year0 = year - 2010, y = .data[[response]])
+  m <- lme(y ~ impact * year0 + layer, random = ~ 1 | station, data = d, method = "REML")
   ci <- intervals(m, which = "fixed")$fixed
   tt <- summary(m)$tTable
   tibble(
@@ -126,6 +128,11 @@ fit_pooled <- function(transform) {
   )
 }
 write_csv(bind_rows(fit_pooled("sqrt"), fit_pooled("raw")), "outputs/tables/genus_gap_model_pooled.csv")
+
+# The same model on the RAW distance to the controls (not the gap). This separates
+# movement of the impacted stations (distance) from change in the controls (background).
+write_csv(bind_rows(fit_pooled("sqrt", "distance"), fit_pooled("raw", "distance")),
+          "outputs/tables/genus_distance_model_pooled.csv")
 
 # ---- 4. Figure -------------------------------------------------------------
 ggsave("outputs/figures/genus_gap_by_year.png",
@@ -139,4 +146,30 @@ ggsave("outputs/figures/genus_gap_by_year.png",
     theme_bw(),
   width = 6, height = 4.5, dpi = 300)
 
-message("Done. Genus-level gap tables and figure written to outputs/.")
+# Two panels: the raw distance (with the NI background as a dashed line) and the gap.
+# If the distance is flat while the background falls, the gap grows because the
+# controls became more alike, not because the impacted stations moved.
+lab <- c(distance = "Distance to NI (dashed: NI background)",
+         gap = "Gap (distance minus background)")
+long <- stations |>
+  filter(transform == "sqrt") |>
+  pivot_longer(c(distance, gap), names_to = "measure", values_to = "value") |>
+  mutate(measure = factor(measure, levels = names(lab), labels = lab))
+bg_line <- stations |>
+  filter(transform == "sqrt") |>
+  summarise(value = mean(background), .by = year) |>
+  mutate(measure = factor(lab["distance"], levels = lab))
+
+ggsave("outputs/figures/genus_distance_by_year.png",
+  ggplot(long, aes(year, value)) +
+    geom_line(aes(group = station, colour = impact), alpha = 0.7) +
+    geom_point(aes(colour = impact), size = 2.5) +
+    geom_line(data = bg_line, linetype = "dashed") +
+    geom_point(data = bg_line, shape = 18, size = 3) +
+    facet_wrap(~ measure, scales = "free_y") +
+    scale_x_continuous(breaks = c(2010, 2011)) +
+    labs(x = "Year", y = "Bray-Curtis distance (genus level, sqrt percent)", colour = "Impact") +
+    theme_bw(),
+  width = 8, height = 4.2, dpi = 300)
+
+message("Done. Genus-level gap tables and figures written to outputs/.")
