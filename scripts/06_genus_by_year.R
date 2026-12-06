@@ -13,7 +13,7 @@
 #      with different units, so they are reduced with PCA instead. Each variable is
 #      also fitted to the NMDS axes (envfit) and drawn as an arrow on the NMDS map.
 #   3. PERMANOVA on the Bray-Curtis matrix: impact alone, then impact plus the
-#      first two environmental PCs (marginal tests, so term order does not matter).
+#      first two environmental PCs (marginal tests, so term order does not matter). The impact-alone p values are exact (all 280 label arrangements enumerated).
 #   4. Checks the spread of groups (betadisper) and draws an NMDS per year.
 #   Then, as the formal test of change between years, repeats the pooled PERMANOVA
 #   (year and impact x year, shuffling years within stations) at genus level.
@@ -92,6 +92,30 @@ build_matrix <- function(df) {
 }
 
 # ---- 2. Per-year analysis --------------------------------------------------
+# Exact permutation p value for a one-way PERMANOVA. With three stations in each of three
+# groups there are only 1,680 distinct labelings (280 once group names are ignored), so we
+# enumerate every labeling instead of sampling 9,999 random ones. The smallest possible p
+# is therefore 1/280, about 0.0036. `d` is a dist object and `groups` the group labels.
+exact_permanova_p <- function(d, groups) {
+  dm <- as.matrix(d)^2; n <- nrow(dm); g <- factor(groups); sizes <- as.integer(table(g))
+  pseudo_f <- function(lab) {
+    ss_w <- sum(sapply(split(seq_len(n), lab), function(ix) sum(dm[ix, ix][upper.tri(dm[ix, ix])]) / length(ix)))
+    ss_t <- sum(dm[upper.tri(dm)]) / n
+    ((ss_t - ss_w) / (length(sizes) - 1)) / (ss_w / (n - length(sizes)))
+  }
+  # all ways of assigning the n stations to groups of the observed sizes
+  assign_all <- function(idx, sizes) {
+    if (length(sizes) == 1) return(list(list(idx)))
+    unlist(lapply(asplit(combn(idx, sizes[1]), 2), function(first)
+      lapply(assign_all(setdiff(idx, first), sizes[-1]), function(rest) c(list(first), rest))), recursive = FALSE)
+  }
+  all_lab <- assign_all(seq_len(n), sizes)
+  labs <- lapply(all_lab, function(parts) { lab <- integer(n); for (k in seq_along(parts)) lab[parts[[k]]] <- k; lab })
+  f_all <- vapply(labs, pseudo_f, numeric(1))
+  f_obs <- pseudo_f(as.integer(g))
+  mean(f_all >= f_obs - 1e-10)
+}
+
 perm_tab <- function(a, year, model, transform) {
   as.data.frame(a) |>
     tibble::rownames_to_column("term") |>
@@ -114,6 +138,8 @@ analyse_year <- function(yr, transform) {
 
   # Impact only (whole stations are the units, so ordinary permutations are valid)
   a1 <- adonis2(d ~ impact, data = m$meta, permutations = 9999)
+  # Replace the random-permutation p with the exact p (the F and R2 are unchanged)
+  a1$`Pr(>F)`[1] <- exact_permanova_p(d, m$meta$impact)
   # Impact plus environmental PCs, marginal tests
   a2 <- adonis2(d ~ impact + PC1 + PC2, data = m$meta, permutations = 9999, by = "margin")
 
@@ -259,6 +285,7 @@ pooled <- function(genera_set, label) {
   b <- adonis2(vegdist(sm, "bray") ~ impact, data = sm_meta, permutations = 9999) |>
     as.data.frame() |> tibble::rownames_to_column("term") |>
     mutate(test = "between-station (station means)")
+  b$`Pr(>F)`[b$term == "Model"] <- exact_permanova_p(vegdist(sm, "bray"), sm_meta$impact)   # exact p, as above
   bind_rows(w, b) |> mutate(genera = label, n_genera = ncol(comm))
 }
 
