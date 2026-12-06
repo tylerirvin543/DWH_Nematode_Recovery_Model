@@ -10,9 +10,8 @@
 #      dissimilarity between stations.
 #   2. Runs a PCA on the standardized environmental variables (Al, Ba, PAH44, TPH).
 #      Bray-Curtis is for community data; environmental variables are continuous
-#      with different units, so they are reduced with PCA instead. A PCoA of the
-#      Bray-Curtis matrix (a PCA on the dissimilarities) is drawn with the four
-#      variables fitted as arrows (envfit), to put the two together.
+#      with different units, so they are reduced with PCA instead. Each variable is
+#      also fitted to the NMDS axes (envfit) and drawn as an arrow on the NMDS map.
 #   3. PERMANOVA on the Bray-Curtis matrix: impact alone, then impact plus the
 #      first two environmental PCs (marginal tests, so term order does not matter).
 #   4. Checks the spread of groups (betadisper) and draws an NMDS per year.
@@ -34,6 +33,7 @@
 #   outputs/tables/genus_permanova_pooled.csv    year and impact x year, impact (genus level)
 #   outputs/tables/genus_nmds_stress.csv         NMDS stress per year
 #   outputs/figures/genus_nmds_by_year.png
+#   outputs/figures/genus_nmds_envfit.png        NMDS with the environmental arrows
 #   outputs/figures/env_pca_by_year.png
 #
 # DESIGN CHOICES (and why)
@@ -157,9 +157,11 @@ scores <- bind_rows(lapply(pca_res, \(r) r$meta |> select(year, station, impact,
 write_csv(scores, "outputs/tables/env_pca_scores.csv")
 
 # ---- 3. Figures ------------------------------------------------------------
-nmds_pts <- bind_rows(lapply(c("2010_sqrt", "2011_sqrt"), \(n) {
-  r <- res[[n]]
-  nm <- metaMDS(r$x, distance = "bray", k = 2, trymax = 100, autotransform = FALSE, trace = 0)
+nmds_fits <- lapply(c("2010_sqrt", "2011_sqrt"), \(n)
+  metaMDS(res[[n]]$x, distance = "bray", k = 2, trymax = 100, autotransform = FALSE, trace = 0))
+names(nmds_fits) <- c("2010_sqrt", "2011_sqrt")
+nmds_pts <- bind_rows(lapply(names(nmds_fits), \(n) {
+  nm <- nmds_fits[[n]]; r <- res[[n]]
   as_tibble(scores(nm, display = "sites")) |>
     bind_cols(r$meta |> select(year, station, impact)) |>
     mutate(stress = nm$stress)
@@ -189,43 +191,45 @@ ggsave("outputs/figures/env_pca_by_year.png",
     theme_bw(),
   width = 8, height = 4.5, dpi = 300)
 
-# PCoA of the Bray-Curtis matrix with the environmental variables fitted as arrows.
-# envfit regresses each variable on the first two axes; arrow length is scaled by
-# sqrt(r2) so longer arrows mean a better fit. p values use 9999 permutations.
-pcoa_out <- lapply(c(2010, 2011), \(yr) {
-  r <- res[[paste0(yr, "_sqrt")]]
-  pc <- cmdscale(r$d, k = 2, eig = TRUE)
-  ef <- envfit(pc$points, r$env[, c("Al", "Ba", "PAH44", "TPH")], permutations = 9999)
-  ax <- round(100 * pc$eig[1:2] / sum(pmax(pc$eig, 0)), 1)
-  list(
-    pts = tibble(year = yr, station = r$meta$station, impact = r$meta$impact,
-                 A1 = pc$points[, 1], A2 = pc$points[, 2]),
-    arrows = tibble(year = yr, variable = rownames(ef$vectors$arrows),
-                    A1 = ef$vectors$arrows[, 1] * sqrt(ef$vectors$r),
-                    A2 = ef$vectors$arrows[, 2] * sqrt(ef$vectors$r),
-                    r2 = ef$vectors$r, p = ef$vectors$pvals),
-    axes = tibble(year = yr, axis = c("PCoA1", "PCoA2"), pct = ax)
-  )
+# envfit: regress each environmental variable on the two NMDS axes. The arrow points in
+# the direction the variable increases; its length is scaled by sqrt(R2), so longer
+# arrows mean a better fit. p values use 9,999 permutations.
+ef_out <- lapply(c(2010, 2011), \(yr) {
+  n <- paste0(yr, "_sqrt"); nm <- nmds_fits[[n]]; r <- res[[n]]
+  ef <- envfit(nm, r$env[, c("Al", "Ba", "PAH44", "TPH")], permutations = 9999)
+  mul <- ordiArrowMul(ef)
+  list(arrows = tibble(year = yr, variable = rownames(ef$vectors$arrows),
+                       NMDS1 = ef$vectors$arrows[, 1] * sqrt(ef$vectors$r) * mul,
+                       NMDS2 = ef$vectors$arrows[, 2] * sqrt(ef$vectors$r) * mul),
+       fit = tibble(year = yr, variable = rownames(ef$vectors$arrows), r2 = ef$vectors$r, p = ef$vectors$pvals))
 })
-pcoa_pts <- bind_rows(lapply(pcoa_out, `[[`, "pts"))
-pcoa_arr <- bind_rows(lapply(pcoa_out, `[[`, "arrows"))
-write_csv(pcoa_arr, "outputs/tables/genus_pcoa_envfit.csv")
-write_csv(bind_rows(lapply(pcoa_out, `[[`, "axes")), "outputs/tables/genus_pcoa_axes.csv")
+ef_arrows <- bind_rows(lapply(ef_out, `[[`, "arrows"))
+write_csv(bind_rows(lapply(ef_out, `[[`, "fit")), "outputs/tables/genus_nmds_envfit.csv")
 
-ggsave("outputs/figures/genus_pcoa_env.png",
-  ggplot(pcoa_pts, aes(A1, A2)) +
+# Check: the same envfit on a PCoA of the Bray-Curtis matrix instead of the NMDS axes, to see
+# whether the choice of ordination matters. Table only; the paper reports the NMDS version.
+pcoa_check <- lapply(c(2010, 2011), \(yr) {
+  r <- res[[paste0(yr, "_sqrt")]]
+  ef <- envfit(cmdscale(r$d, k = 2), r$env[, c("Al", "Ba", "PAH44", "TPH")], permutations = 9999)
+  tibble(year = yr, variable = rownames(ef$vectors$arrows), r2 = ef$vectors$r, p = ef$vectors$pvals)
+}) |> bind_rows()
+write_csv(pcoa_check, "outputs/tables/genus_pcoa_envfit.csv")
+
+ggsave("outputs/figures/genus_nmds_envfit.png",
+  ggplot(nmds_pts, aes(NMDS1, NMDS2)) +
     geom_point(aes(colour = impact), size = 3) +
-    geom_text_repel(aes(label = station, colour = impact), size = 2.8, max.overlaps = Inf, min.segment.length = 0.2, show.legend = FALSE) +
-    geom_segment(data = pcoa_arr, aes(x = 0, y = 0, xend = A1, yend = A2),
+    geom_text_repel(aes(label = station, colour = impact), size = 2.8, max.overlaps = Inf,
+                    min.segment.length = 0.2, show.legend = FALSE) +
+    geom_segment(data = ef_arrows, aes(x = 0, y = 0, xend = NMDS1, yend = NMDS2),
                  arrow = arrow(length = unit(0.18, "cm"))) +
-    geom_text(data = pcoa_arr |> mutate(hj = c(Al = -0.15, Ba = 1.15, PAH44 = 1.15, TPH = -0.15)[variable],
-                                         vj = c(Al = 1.4, Ba = -0.4, PAH44 = 1.4, TPH = -0.4)[variable]),
-              aes(A1, A2, label = variable, hjust = hj, vjust = vj), size = 3, fontface = "bold") +
-    scale_x_continuous(expand = expansion(mult = 0.2)) +
-    scale_y_continuous(expand = expansion(mult = 0.2)) +
+    geom_text_repel(data = ef_arrows, aes(NMDS1, NMDS2, label = variable), size = 3, fontface = "bold",
+                    max.overlaps = Inf, box.padding = 0.5, point.padding = 0.3, segment.color = NA,
+                    min.segment.length = Inf, seed = 17) +
+    scale_x_continuous(expand = expansion(mult = 0.25)) +
+    scale_y_continuous(expand = expansion(mult = 0.25)) +
     facet_wrap(~ year, scales = "free") +
-    labs(x = "PCoA1", y = "PCoA2", colour = "Impact",
-         subtitle = "PCoA of genus Bray-Curtis (sqrt percent) with Al, log Ba, log PAH44, log TPH fitted as arrows") +
+    labs(colour = "Impact",
+         subtitle = "Genus-level NMDS (sqrt percent) with Al, log Ba, log PAH44, log TPH fitted as arrows (envfit)") +
     theme_bw(),
   width = 8.5, height = 4.8, dpi = 300)
 

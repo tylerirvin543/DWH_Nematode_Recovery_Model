@@ -43,8 +43,8 @@ clean_log |>
 - **Percent, layer average, genus level, square root, each year on its own.** Percent is the only scale 2010 and 2011 share. Averaging layers avoids pretending we have 36 stations. Genus level carries more ecological information, and analyzing each year separately stops naming differences between years looking like change. Square root keeps a few big genera from deciding everything (a log would over-boost rare ones, no transform lets one genus dominate). Also ran it untransformed.
 - **Bray-Curtis.** One number from 0 to 1 for how different two communities are. Ignores genera missing from both samples, which Euclidean distance doesn't. Standard for community data. Calculated per year.
 - **NMDS.** A map so similar stations sit close together. For looking, not testing. Used because it works from the dissimilarities and only needs their rank order. Stress 0.09 (2010) and 0.06 (2011), fine for the broad layout.
-- **Environmental PCA and PCoA with envfit.** Bray-Curtis is for community data, so the four environmental variables (Al, log Ba, log PAH44, log TPH, standardized) go into a PCA instead, per year. PC1 and PC2 are entered in the PERMANOVA next to impact. A PCoA of the Bray-Curtis matrix with each variable fitted as an arrow (`envfit`, 9,999 permutations) ties the chemistry directly to the community distances. With 9 stations, impact plus 2 PCs leaves 4 residual df, so this is exploratory. Impact and the hydrocarbons are strongly tied together.
-- **PERMANOVA.** Do impact level or the environmental axes separate the communities more than shuffled labels do? Used instead of ANOVA because we have dozens of correlated, zero-heavy genera. Per year we shuffle whole stations. For the two year test, year and impact x year = shuffle years within a station (impact never changes within a station). Marginal tests when several terms are in the model. Dispersion check because PERMANOVA can confuse spread with position.
+- **Environmental PCA and envfit.** Bray-Curtis is for community data, so the four environmental variables (Al, log Ba, log PAH44, log TPH, standardized) go into a PCA instead, per year, and PC1 (oriented so higher = more contaminated) is the environmental gradient. Each variable is also fitted to the NMDS axes (`envfit`, 9,999 permutations) and drawn as an arrow on the NMDS map; a PCoA of the same dissimilarities is a check (Table S2). With 9 stations per year this is exploratory. Impact and the hydrocarbons are strongly tied together.
+- **PERMANOVA.** Do impact level or year separate the communities more than shuffled labels do? Used instead of ANOVA because we have dozens of correlated, zero-heavy genera. Per year we shuffle whole stations (only 280 distinct arrangements with 3 stations per group, so the smallest p is about 0.004). For the two year test, year and impact x year = shuffle years within a station (impact never changes within a station; 512 arrangements). Dispersion check because PERMANOVA can confuse spread with position. A PERMANOVA with impact plus the first two environmental PCs was also run (script 06) but is not reported, since impact and PC1 are so closely related.
 - **Distance to controls + mixed model.** Distance = average dissimilarity to the 3 controls (same year and layer). Background = how different controls are from each other (recovery means reaching that, not zero). Gap = distance minus background, because the background moved between years (the raw distance is analyzed too, and it was essentially unchanged). Within each year, gap ~ impact + layer with station as a random effect, since the two layers of a station come from the same spot. Then one model for both years gives the change in gap per year. REML for the variance. Only 6 impacted stations, basically a paired comparison, so wide intervals.
 - **Colonizer model (beta binomial, ML).** Colonizers (c-p 1) out of all animals per station-year. The predictor is environmental PC1, standardized within year, so the model gives a dose-response slope (b) and how it changed by 2011 (d); this replaced impact class after instructor feedback, and the impact-class model is kept as an AIC comparison (Table S3). Beta binomial, not binomial, because stations differ more than counting error allows. Logistic link so effects read as odds ratios. Wrote the likelihood by hand, fit with `optim`, profile intervals because the likelihood is lopsided with 18 points, and checked every fit against `glmmTMB` (same log likelihoods). Refit with the 2010 sample sizes halved and doubled, no real change.
 
@@ -70,10 +70,15 @@ clean_log |>
 ![Figure S2. Profile likelihoods for the dose-response slope b (left) and the change in slope d (right) in the colonizer model (PC1). The 95% interval is the stretch of each curve below the dashed line.](outputs/figures/colonizer_dose_profiles.png)
 
 ```{r envfit-table}
-#| tbl-colwidths: [20, 30, 25, 25]
-read_csv("outputs/tables/genus_pcoa_envfit.csv", show_col_types = FALSE) |>
-  transmute(Year = year, Variable = variable, `R squared` = r2, p = ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p))) |>
-  kable(digits = 2, caption = "Table S2. Environmental variables fitted to the first two PCoA axes of the genus Bray-Curtis dissimilarities (envfit, 9,999 permutations).")
+#| tbl-colwidths: [14, 20, 16, 16, 16, 18]
+nm <- read_csv("outputs/tables/genus_nmds_envfit.csv", show_col_types = FALSE)
+pc <- read_csv("outputs/tables/genus_pcoa_envfit.csv", show_col_types = FALSE)
+fp3 <- function(p) ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p))
+nm |>
+  left_join(pc, by = c("year", "variable"), suffix = c("_nmds", "_pcoa")) |>
+  transmute(Year = year, Variable = variable, `NMDS R squared` = r2_nmds, `NMDS p` = fp3(p_nmds),
+            `PCoA R squared` = r2_pcoa, `PCoA p` = fp3(p_pcoa)) |>
+  kable(digits = 2, caption = "Table S2. Environmental variables fitted to the NMDS axes (used in the paper) and, as a check, to the first two PCoA axes of the same genus Bray-Curtis dissimilarities (envfit, 9,999 permutations).")
 ```
 
 ```{r aic-table}
@@ -96,5 +101,28 @@ read_csv("outputs/tables/control_sampling_simulation.csv", show_col_types = FALS
     `Simulated drops at least as large as observed` = ifelse(is.na(p_sim_drop_ge_observed), "-", sprintf("%.3f", p_sim_drop_ge_observed))
   ) |>
   kable(digits = 3, caption = "Table S4. Observed and simulated background dissimilarity among the NI stations, the drop between years, the same simulation with the reconstructed 2010 sample sizes halved and doubled (scenario A), and the number of genera in the pooled NI community.")
+```
+
+```{r control-checks}
+#| tbl-colwidths: [38, 16, 16, 16, 14]
+cc <- read_csv("outputs/tables/control_checks.csv", show_col_types = FALSE)
+bind_rows(
+  cc |> filter(!is.na(p)) |>
+    transmute(Check = "Paired, six impacted stations", Quantity = quantity, Estimate = sprintf("%.3f", estimate),
+              `95% interval` = sprintf("(%.3f, %.3f)", lower, upper), p = sprintf("%.3f", p)),
+  cc |> filter(check == "Leave-one-control-out", quantity %in% c("background_2010", "background_2011", "mean_change_distance_HI", "mean_change_gap_HI")) |>
+    transmute(Check = paste("Controls used:", ifelse(dropped_control == "none", "all three", paste("without", dropped_control))),
+              Quantity = quantity, Estimate = sprintf("%.3f", estimate), `95% interval` = "-", p = "-")
+) |>
+  kable(caption = "Table S5. Paired comparison of the six impacted stations, and the leave-one-control-out check (background in each year, and the mean change in distance and gap at heavily impacted stations).")
+```
+
+```{r simulate-recover}
+#| tbl-colwidths: [14, 12, 12, 12, 12, 12, 13, 13]
+read_csv("outputs/tables/colonizer_simulate_recover.csv", show_col_types = FALSE) |>
+  transmute(Parameter = parameter, `True value` = true_value, `Mean estimate` = mean_estimate, Bias = bias, RMSE = rmse,
+            `Wald 95% coverage` = wald_coverage, `Share of intervals excluding zero` = share_interval_excludes_zero,
+            `Converged of 1,000` = n_converged) |>
+  kable(digits = 2, caption = "Table S6. Simulate and recover for the colonizer dose-response model (PC1): 1,000 data sets simulated from the fitted model and refitted. kappa is on the log scale.")
 ```
 

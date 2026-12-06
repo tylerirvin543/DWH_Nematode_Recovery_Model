@@ -31,7 +31,7 @@ library(knitr)
 # Render from the project root so these relative paths work
 pby     <- read_csv("outputs/tables/genus_permanova_by_year.csv", show_col_types = FALSE)
 pooled  <- read_csv("outputs/tables/genus_permanova_pooled.csv", show_col_types = FALSE)
-envfit  <- read_csv("outputs/tables/genus_pcoa_envfit.csv", show_col_types = FALSE)
+envfit  <- read_csv("outputs/tables/genus_nmds_envfit.csv", show_col_types = FALSE)
 gapy    <- read_csv("outputs/tables/genus_gap_models_by_year.csv", show_col_types = FALSE)
 gapp    <- read_csv("outputs/tables/genus_gap_model_pooled.csv", show_col_types = FALSE)
 cp1g    <- read_csv("outputs/tables/cp1_genera_at_hi.csv", show_col_types = FALSE)
@@ -147,14 +147,14 @@ Explain PERMANOVA as shuffling labels and asking how often a shuffle separates t
 
 ## Does sediment chemistry line up with the communities?
 
-![](outputs/figures/genus_pcoa_env.png){fig-align="center" height="360"}
+![](outputs/figures/genus_nmds_envfit.png){fig-align="center" height="280"}
 
-- PCoA of the Bray-Curtis distances, with Al, Ba, PAH44 and TPH fitted as arrows
-- Ba, PAH44 and TPH line up with the community axes in both years (R squared `r sprintf("%.2f", min(envfit$r2[envfit$variable != "Al"]))` to `r sprintf("%.2f", max(envfit$r2[envfit$variable != "Al"]))`); Al does not, as hypothesized (H3)
+- NMDS of the Bray-Curtis distances, with Al, Ba, PAH44 and TPH fitted as arrows (`envfit`)
+- Ba, PAH44 and TPH line up with the community differences clearly in 2011 (R squared `r sprintf("%.2f", min(envfit$r2[envfit$variable != "Al" & envfit$year == 2011]))` to `r sprintf("%.2f", max(envfit$r2[envfit$variable != "Al" & envfit$year == 2011]))`) and only weakly in 2010 (`r sprintf("%.2f", min(envfit$r2[envfit$variable != "Al" & envfit$year == 2010]))` to `r sprintf("%.2f", max(envfit$r2[envfit$variable != "Al" & envfit$year == 2010]))`, p about 0.06 to 0.09); Al does not, as hypothesized (H3)
 - Impact class and the hydrocarbon gradient overlap so much that nine stations cannot separate them
 
 ::: notes
-The hydrocarbon variables load together on one PCA axis, so they act as a single gradient. Entering impact level and the two environmental PCs together in one PERMANOVA left nothing significant on its own, with only four residual degrees of freedom, so we treat that as exploratory. The environmental values also differ a lot between years at the control stations, so the PCA is done within each year.
+The hydrocarbon variables load together on one PCA axis, so they act as a single gradient. A PCoA of the same distances gives stronger fits in 2010, so the 2010 result depends on the ordination used. Chemistry and impact class are so closely related that nine stations cannot separate them. The environmental values also differ a lot between years at the control stations, so the PCA is done within each year.
 :::
 
 ## Distance to the controls
