@@ -62,6 +62,7 @@
 #   outputs/tables/colonizer_model_estimates.csv    estimates, intervals, odds ratios (Table 3)
 #   outputs/tables/colonizer_model_fit.csv          beta binomial vs binomial (AIC)
 #   outputs/tables/colonizer_model_sensitivity.csv  halved / doubled 2010 sample sizes
+#   outputs/tables/colonizer_model_data_sensitivity.csv  the data behind that check
 #   outputs/tables/colonizer_model_fitted.csv       fitted proportions by group and year
 #   outputs/figures/colonizer_profiles.png          profile likelihoods (Figure 5)
 #   outputs/figures/colonizer_fit.png               data and fitted model (Figure 4)
@@ -230,8 +231,8 @@ profile_par <- function(idx, d = dat, mle = fit$par, grid_se = fit$se_use) {
 
 # (profile_par reads the standard errors from fit$se_use, so store them there.)
 fit$se_use <- se
-# Profile the six regression parameters (log kappa is not of interest).
-profiles <- bind_rows(lapply(1:6, profile_par))
+# Profile all seven parameters, including log kappa (reported as kappa in Table 3).
+profiles <- bind_rows(lapply(1:7, profile_par))
 
 # Read the 95% interval off a profile curve: find where the curve crosses the cutoff
 # on each side of the best estimate, by straight line interpolation between grid
@@ -250,7 +251,9 @@ profile_ci <- function(pr, mle_val, min_nll) {
 
 # One row per parameter: estimate, Wald standard error and interval, and the
 # profile interval; then the odds ratio version (exp of the log odds).
-estimates <- lapply(1:6, function(i) {
+# For the log kappa row, exp() of the estimate and interval is kappa itself, not an
+# odds ratio; the paper table relabels that row.
+estimates <- lapply(1:7, function(i) {
   pr <- profiles |> filter(idx == i)
   ci <- profile_ci(pr, fit$par[i], fit$value)
   est <- unname(fit$par[i])
@@ -277,6 +280,12 @@ sens <- lapply(c(0.5, 1, 2), function(s) {
          bHI = f$par[2], dHI = f$par[5], kappa = exp(f$par[7]))
 }) |> bind_rows()
 write_csv(sens, "outputs/tables/colonizer_model_sensitivity.csv")
+
+# Save the three versions of the model data so script 08 can run the same
+# halved / doubled check on its dose-response model.
+sens_data <- lapply(c(0.5, 1, 2), function(s) build_data(s) |> mutate(scale_2010_n = s)) |> bind_rows()
+write_csv(sens_data |> select(scale_2010_n, year, station, impact, y, n),
+          "outputs/tables/colonizer_model_data_sensitivity.csv")
 
 # ---- 5. Figures ------------------------------------------------------------
 # Figure 5: profile curves for the two parameters the paper focuses on (bHI and

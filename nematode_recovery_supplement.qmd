@@ -46,7 +46,7 @@ clean_log |>
 - **Environmental PCA and PCoA with envfit.** Bray-Curtis is for community data, so the four environmental variables (Al, log Ba, log PAH44, log TPH, standardized) go into a PCA instead, per year. PC1 and PC2 are entered in the PERMANOVA next to impact. A PCoA of the Bray-Curtis matrix with each variable fitted as an arrow (`envfit`, 9,999 permutations) ties the chemistry directly to the community distances. With 9 stations, impact plus 2 PCs leaves 4 residual df, so this is exploratory. Impact and the hydrocarbons are strongly tied together.
 - **PERMANOVA.** Do impact level or the environmental axes separate the communities more than shuffled labels do? Used instead of ANOVA because we have dozens of correlated, zero-heavy genera. Per year we shuffle whole stations. For the two year test, year and impact x year = shuffle years within a station (impact never changes within a station). Marginal tests when several terms are in the model. Dispersion check because PERMANOVA can confuse spread with position.
 - **Distance to controls + mixed model.** Distance = average dissimilarity to the 3 controls (same year and layer). Background = how different controls are from each other (recovery means reaching that, not zero). Gap = distance minus background, because the background moved between years. Within each year, gap ~ impact + layer with station as a random effect, since the two layers of a station come from the same spot. Then one model for both years gives the change in gap per year. REML for the variance. Only 6 impacted stations, basically a paired comparison, so wide intervals.
-- **Colonizer model (beta binomial, ML).** Colonizers (c-p 1) out of all animals per station-year. Beta binomial, not binomial, because stations of the same impact level differ more than counting error allows (AIC 147 vs 200). Logistic link so effects read as odds ratios. Wrote the likelihood by hand, fit with `optim`, profile intervals because the likelihood is lopsided with 18 points. Refit with the 2010 sample sizes halved and doubled, no real change.
+- **Colonizer model (beta binomial, ML).** Colonizers (c-p 1) out of all animals per station-year. The predictor is environmental PC1, standardized within year, so the model gives a dose-response slope (b) and how it changed by 2011 (d); this replaced impact class after instructor feedback, and the impact-class model is kept as an AIC comparison (Table S3). Beta binomial, not binomial, because stations differ more than counting error allows. Logistic link so effects read as odds ratios. Wrote the likelihood by hand, fit with `optim`, profile intervals because the likelihood is lopsided with 18 points, and checked every fit against `glmmTMB` (same log likelihoods). Refit with the 2010 sample sizes halved and doubled, no real change.
 
 ## Left out, and why
 
@@ -67,7 +67,7 @@ clean_log |>
 
 ![Figure S1. PCA of the standardized environmental variables (Al, log Ba, log PAH44, log TPH) at the nine stations in each year.](outputs/figures/env_pca_by_year.png)
 
-![Figure S2. Profile likelihoods for bHI (left) and dHI (right) in the colonizer model. The 95% interval is the stretch of each curve below the dashed line.](outputs/figures/colonizer_profiles.png)
+![Figure S2. Profile likelihoods for the dose-response slope b (left) and the change in slope d (right) in the colonizer model (PC1). The 95% interval is the stretch of each curve below the dashed line.](outputs/figures/colonizer_dose_profiles.png)
 
 ```{r envfit-table}
 #| tbl-colwidths: [20, 30, 25, 25]
@@ -75,3 +75,11 @@ read_csv("outputs/tables/genus_pcoa_envfit.csv", show_col_types = FALSE) |>
   transmute(Year = year, Variable = variable, `R squared` = r2, p = ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p))) |>
   kable(digits = 2, caption = "Table S2. Environmental variables fitted to the first two PCoA axes of the genus Bray-Curtis dissimilarities (envfit, 9,999 permutations).")
 ```
+
+```{r aic-table}
+#| tbl-colwidths: [40, 20, 20, 20]
+read_csv("outputs/tables/colonizer_model_comparison.csv", show_col_types = FALSE) |>
+  transmute(Model = model, Parameters = n_parameters, AIC = AIC, `Difference from best` = delta_AIC) |>
+  kable(digits = 1, caption = "Table S3. AIC for the beta-binomial colonizer models fitted to the same 18 counts. Dose-response models use a predictor standardized within year. The last row is the plain binomial version of the PC1 model.")
+```
+

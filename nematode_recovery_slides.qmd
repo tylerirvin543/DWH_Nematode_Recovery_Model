@@ -37,6 +37,9 @@ gapp    <- read_csv("outputs/tables/genus_gap_model_pooled.csv", show_col_types 
 cp1g    <- read_csv("outputs/tables/cp1_genera_at_hi.csv", show_col_types = FALSE)
 est     <- read_csv("outputs/tables/colonizer_model_estimates.csv", show_col_types = FALSE)
 fitted  <- read_csv("outputs/tables/colonizer_model_fitted.csv", show_col_types = FALSE)
+mfit    <- read_csv("outputs/tables/colonizer_model_fit.csv", show_col_types = FALSE)
+dose    <- read_csv("outputs/tables/colonizer_dose_response_estimates.csv", show_col_types = FALSE)
+cmp     <- read_csv("outputs/tables/colonizer_model_comparison.csv", show_col_types = FALSE)
 cp_st   <- read_csv("outputs/tables/cp_composition_stations.csv", show_col_types = FALSE) |>
   summarise(m = mean(pct), .by = c(year, impact, cp))
 
@@ -48,6 +51,8 @@ e_  <- function(prefix) est[startsWith(est$parameter, prefix), ]
 cpv <- function(y, g, k) cp_st$m[cp_st$year == y & cp_st$impact == g & cp_st$cp == k]
 fp  <- function(g, y) 100 * fitted$p[fitted$impact == g & fitted$year == y]
 fmt_p <- function(p) ifelse(p < 0.001, "< 0.001", sprintf("%.3f", p))
+dp  <- function(prm, m = "PC1 (dose-response)") dose[dose$model == m & dose$parameter == prm, ]
+aic <- function(m) cmp$AIC[cmp$model == m]
 ```
 
 ## Why nematodes?
@@ -68,7 +73,7 @@ About one minute. Keep this short. The point is that nematodes are a reasonable 
 - H1: impacted communities move toward the controls, so their distance to the controls shrinks
 - H2: moderately impacted (MI) stations fall between heavily impacted (HI) and unimpacted (NI) ones
 - H3: Ba, PAH44 and TPH line up with community differences, and Al (a reference metal) does not
-- H4 (exploratory): colonizer nematodes make up more of HI communities, and that share falls toward the controls if recovery is under way
+- H4 (exploratory): the colonizer share rises with sediment contamination, and that slope flattens by 2011 if recovery is under way
 - "Recovered" means within the normal variation among controls, so a recovered station need not be identical to a control
 - Our original plan was a simulation out to 2022, which two sampling years cannot support, so we changed course after feedback from Kevin Shoemaker
 
@@ -196,43 +201,54 @@ The drawing is only to show what these animals look like. It is a different spec
 
 ## A model for the colonizer share
 
-Colonizer animals $y_{st}$ out of $n_{st}$ at station $s$ in year $t$:
+:::: {.columns}
+
+::: {.column width="55%"}
 
 $$
 y_{st} \sim \text{BetaBinomial}(n_{st}, p_{st}, \kappa)
 $$
 
 $$
-\begin{aligned}
-\text{logit}(p_{st}) ={} & a + b_{HI} HI_s + b_{MI} MI_s \\
-& + (c + d_{HI} HI_s + d_{MI} MI_s)(t - 2010)
-\end{aligned}
+\text{logit}(p_{st}) = a + b\,E_{st} + (c + d\,E_{st})(t - 2010)
 $$
 
-- Likelihood written by hand, fitted with `optim`, profile likelihood intervals
-- Beta binomial beats a plain binomial (stations vary more than counting error)
-- $d_{HI}$ asks whether the HI change differs from the NI change
+$y$ = colonizers, $n$ = animals counted, $p$ = colonizer share, $\kappa$ = extra variation among stations, $E$ = PC1 of Al, Ba, PAH44 and TPH (standardized within year; higher = more contaminated)
+
+:::
+
+::: {.column width="45%"}
+
+- **Why this model:** we count colonizers out of all animals, and measured chemistry gives a dose-response slope with fewer parameters than impact class (5 vs 7); beta binomial because stations vary more than counting error (AIC `r sprintf("%.0f", aic("PC1 (dose-response)"))` vs `r sprintf("%.0f", aic("PC1, plain binomial"))` for a plain binomial)
+- **What the terms mean:** $b$ = slope in 2010, $c$ = yearly change at an average station, $d$ = change in the slope by 2011
+- **Where it takes us:** $d < 0$ means the slope flattens (recovery), $d > 0$ means it steepens
+
+:::
+
+::::
 
 ::: notes
-Beta binomial lets each station's true proportion vary around the group mean, with kappa controlling that extra variation. The key parameter is d_HI. If heavily impacted stations were converging on controls, their colonizer share would fall relative to controls and d_HI would be negative. 2010 sample sizes are reconstructed from percentages, and the result did not change when we halved or doubled them.
+Why: the data are counts out of a total, so a binomial is the natural start, but stations differ by more than counting error, so we let each station's true share vary (kappa). The predictor is PC1 of the four environmental variables, standardized within each year because the control chemistry differs between years and may not have been measured the same way. This replaced impact class after instructor feedback. The likelihood is written by hand, fitted with optim, with profile likelihood intervals, and we checked every fit against glmmTMB.
+Terms: a is the log odds at an average station in 2010. b is how fast the log odds rise per SD of contamination in 2010. c is the yearly change at an average station. d is how much the slope changes by 2011. 2010 sample sizes are reconstructed from percentages, and the result did not change when we halved or doubled them.
+Takeaway: d is the recovery test. Negative means the slope flattens as stations recover. We found it was positive, which the next slide shows.
 :::
 
 ## Colonizer model result
 
-![](outputs/figures/colonizer_fit.png){fig-align="center" height="330"}
+![](outputs/figures/colonizer_dose_response.png){fig-align="center" height="290"}
 
-- 2010: odds of a colonizer about `r sprintf("%.1f", e_("bHI")$odds_ratio)` times higher at HI than NI (95% interval `r sprintf("%.1f", e_("bHI")$or_lower)` to `r sprintf("%.1f", e_("bHI")$or_upper)`)
-- NI fell from about `r sprintf("%.0f", fp("NI", 2010))`% to `r sprintf("%.0f", fp("NI", 2011))`%; HI stayed near `r sprintf("%.0f", fp("HI", 2010))`% to `r sprintf("%.0f", fp("HI", 2011))`%
-- $d_{HI}$ = `r sprintf("%.2f", e_("dHI")$estimate)` (profile interval `r sprintf("%.2f", e_("dHI")$profile_lower)` to `r sprintf("%.2f", e_("dHI")$profile_upper)`): the HI and NI colonizer shares moved apart
-- MI stations fell in between (fitted share `r sprintf("%.0f", fp("MI", 2010))`% to `r sprintf("%.0f", fp("MI", 2011))`%), as in H2
+- 2010: odds of a colonizer rise about `r sprintf("%.1f", exp(dp("b")$estimate))` times per SD of contamination (95% interval `r sprintf("%.1f", exp(dp("b")$profile_lower))` to `r sprintf("%.1f", exp(dp("b")$profile_upper))`)
+- $d$ = `r sprintf("%.2f", dp("d")$estimate)` (profile interval `r sprintf("%.2f", dp("d")$profile_lower)` to `r sprintf("%.2f", dp("d")$profile_upper)`): the slope steepened by 2011, the opposite of recovery
+- Average-contamination stations dropped (odds x `r sprintf("%.2f", exp(dp("c")$estimate))`); the most contaminated stayed near `r sprintf("%.0f", fp("HI", 2011))`%
+- Impact class fits slightly better (AIC `r sprintf("%.1f", aic("Impact class"))` vs `r sprintf("%.1f", aic("PC1 (dose-response)"))`) but needs two more parameters; MI stations were not clearly different from NI in 2010
 
 ::: notes
-The colonizer shares moved apart because the controls dropped. Colonizers did not increase at heavily impacted stations. That is the opposite of convergence, so there is no evidence of recovery in the colonizer share by 2011. We cannot say why the controls changed. The profile likelihood plot is in the backup slides.
+The slope steepened because the least contaminated stations lost colonizers while the most contaminated stayed high. Colonizers did not increase at the most contaminated stations. That is the opposite of convergence, so there is no evidence of recovery in the colonizer share by 2011. We cannot say why the controls changed. Chemistry predicts the colonizer share nearly as well as impact class with fewer parameters, but the two are strongly related, so this is an association and not evidence that hydrocarbons caused the shift. The profile likelihood plot is in the backup slides.
 :::
 
 ## What we can and cannot say
 
-- **Supported:** impacted and unimpacted stations hosted different communities in both years, with more colonizers where impact was heavy, and MI stations fell between HI and NI
+- **Supported:** impacted and unimpacted stations hosted different communities in both years, with more colonizers where contamination was higher
 - **Not supported:** recovery by 2011; but one year is a short time, so this does not show recovery is absent
 - **Limits:**
   - The controls shifted as much as the impacted stations, which could be a real regional change or a difference in sampling or identification between years
@@ -261,6 +277,6 @@ End with the 2023 data point, since a longer time span is what would let us test
 
 ## Backup: profile likelihoods for the colonizer model
 
-![](outputs/figures/colonizer_profiles.png){fig-align="center" height="420"}
+![](outputs/figures/colonizer_dose_profiles.png){fig-align="center" height="420"}
 
-The 95% interval is where the curve lies below the dashed line. Left: HI minus NI in 2010. Right: difference in yearly change.
+The 95% interval is where the curve lies below the dashed line. Left: dose-response slope in 2010 (b). Right: change in the slope by 2011 (d).

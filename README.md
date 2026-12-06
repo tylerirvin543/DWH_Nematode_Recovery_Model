@@ -29,7 +29,7 @@ Nine stations on the deep seafloor: three heavily impacted (HI), three moderatel
 3. **Environment.** PCA of the four environmental variables, and a PCoA of the Bray-Curtis matrix with the variables fitted as arrows (`envfit`).
 4. **PERMANOVA** per year on impact level, and impact plus the first two environmental PCs (marginal tests). A pooled test on both years shuffles years within stations.
 5. **Distance to the controls.** The gap is the mean distance to the NI stations minus how far the NI stations are from each other. Mixed models (station random intercept, layers as repeated measures) are fitted per year, then one model for both years gives the change in gap per year.
-6. **Colonizer model.** Colonizer (c-p 1) counts follow a beta binomial model written by hand, fitted by maximum likelihood with profile likelihood intervals.
+6. **Colonizer model.** Colonizer (c-p 1) counts follow a beta binomial model written by hand, fitted by maximum likelihood with profile likelihood intervals. The main version uses the environmental PC1, standardized within year, as the predictor (a dose-response slope). An impact class version and a log TPH version are compared by AIC, and every fit is checked against `glmmTMB`.
 
 ## Folders
 
@@ -53,8 +53,9 @@ Open `Group Project.Rproj` and run these from the project folder, in order.
 | `05_colonizer_model.R` | Beta binomial model of the colonizer share, by maximum likelihood | `colonizer_fit.png`, `colonizer_profiles.png` |
 | `06_genus_by_year.R` | Genus level, each year alone: Bray-Curtis, environmental PCA, PCoA with envfit, per-year PERMANOVA, pooled year test | `genus_nmds_by_year.png`, `env_pca_by_year.png`, `genus_pcoa_env.png` |
 | `07_genus_distance_by_year.R` | Genus level gap to the controls within each year, mixed models per year and pooled | `genus_gap_by_year.png`, gap model tables |
+| `08_colonizer_dose_response.R` | Colonizer dose-response model on environmental PC1 (and log TPH), AIC comparison with the impact class model, glmmTMB check | `colonizer_dose_response.png`, `colonizer_dose_profiles.png` |
 
-The paper reports scripts 04 to 07. Scripts 02 and 03 are the first, family level version of the pooled analysis and are kept as a sensitivity check. Each script has a header describing its question, inputs, outputs, and design choices.
+The paper reports scripts 04 to 08 (script 05 gives the impact class colonizer model used for comparison). Scripts 02 and 03 are the first, family level version of the pooled analysis and are kept as a sensitivity check. Each script has a header describing its question, inputs, outputs, and design choices.
 
 ## Documents
 
@@ -66,7 +67,7 @@ Render them with Quarto from the project root after running the scripts, for exa
 
 ## R packages
 
-readxl, dplyr, tidyr, stringr, purrr, readr, ggplot2, ggrepel, vegan, nlme, knitr, tibble. Quarto is needed for the documents.
+readxl, dplyr, tidyr, stringr, purrr, readr, ggplot2, ggrepel, vegan, nlme, glmmTMB, knitr, tibble. Quarto is needed for the documents.
 
 ## Notes
 
